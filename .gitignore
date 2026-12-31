@@ -1,0 +1,16 @@
+# Public files are opt-in. Keep personal EFI, hardware reports and builds local.
+*
+!/.gitignore
+!/README.md
+!/docs/
+!/docs/*.md
+!/docs/UPSTREAM-LICENSE
+!/profiles/
+!/profiles/install.plist
+!/profiles/daily.plist
+!/scripts/
+!/scripts/*.py
+!/scripts/*.c
+!/.github/
+!/.github/workflows/
+!/.github/workflows/check.yml
