@@ -26,6 +26,8 @@ python3 scripts/build.py install --base "$BASE"
 python3 scripts/build.py prepare --base "$BASE"
 python3 scripts/build.py daily --base "$BASE" --gpu "$GPU"
 python3 scripts/build.py polling --base "$BASE" --gpu "$GPU"
+# 可选，触摸板低延迟实验版
+python3 scripts/build.py poll8 --base "$BASE" --gpu "$GPU"
 ```
 
 结果分别位于 `local/安装目标名/EFI`，例如 `local/daily/EFI`。工具拒绝覆盖现有输出。重新构建前，将对应旧输出移到安全位置，保留身份文件。只做结构检查时可以跳过 identity，给构建命令附加 `--blank`，输出目录会带 `-blank`，不要拿空身份版本日常使用。
@@ -43,7 +45,7 @@ python3 scripts/build.py polling --base "$BASE" --gpu "$GPU"
 
 1. 先使用 `local/prepare/EFI` 引导，运行 `csrutil status` 了解当前保护状态。此时 EFI 尚未启用 RembrandtGPU。
 2. 阅读 [Radeonized v2.0.1 发布说明](https://github.com/FranciumOS-org/Radeonized/releases/tag/v2.0.1) 与包内的 `README-INSTALL.md`。使用该版本的 Radeonize 工具备份并安装系统端 RBAMDFramebuffer.kext，完成辅助内核集合重建。保留上游生成的恢复备份。出现错误就停止，不能只凭文件存在判断成功。
-3. 换为 `local/daily/EFI`。本地组装已经把同版本 RembrandtGPU.kext 放在 Lilu 之后，无需重复注入。先只接内屏，不合盖。若触摸板无响应，可关机换成 `local/polling/EFI`。
+3. 换为 `local/polling/EFI`，或使用 `local/daily/EFI` 对照 GPIO。本地组装已经把同版本 RembrandtGPU.kext 放在 Lilu 之后，无需重复注入。先只接内屏，不合盖。确认普通轮询可用后，再按[触摸板测试说明](TRACKPAD.md)试用 `local/poll8/EFI`。
 4. 进桌面后分别核对显示输出、两部分驱动和触摸板模式。以下命令只读取状态。输出可能含设备信息，不要原样上传。
 
 ```sh
@@ -53,7 +55,7 @@ ioreg -r -c IOAccelerator -w0 | grep 'class IOAccelerator'
 ioreg -r -n TPD0 -l -w0 | grep 'Interrupt Mode'
 ```
 
-本机看到 Metal 3、两项 rembrandtgpu 扩展以及 GPIO。另用窗口拖动、网页滚动、静止几秒后首次移动指针、按压和多指手势交叉验证。若白字后黑屏，先退回安装版。切换 EFI 无法移除已写入系统的驱动，要恢复系统端请使用 Radeonize 的备份还原流程。
+实测能看到 Metal 3 和两项 rembrandtgpu 扩展。触摸板在 daily 下报告 GPIO，在 polling 下报告 Polling。另用窗口拖动、网页滚动、静止几秒后首次移动指针、按压和多指手势交叉验证。若白字后黑屏，先退回安装版。切换 EFI 无法移除已写入系统的驱动，要恢复系统端请使用 Radeonize 的备份还原流程。
 
 ## 4 · 内屏与触摸板
 

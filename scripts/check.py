@@ -2,9 +2,12 @@
 import plistlib
 import re
 import subprocess
-from build import APPLE, BLANK, MODES, OC, POLL, ROOT, require, template
+import poll8
+from switch import convert
+from build import APPLE, BLANK, DESKTOP_MODES, MODES, OC, POLL, ROOT, require, template
 
-ALLOWED = {".gitignore", ".github/workflows/check.yml", "README.md", "docs/UPSTREAM-LICENSE",
+ALLOWED = {"scripts/poll8.py", "scripts/switch.py", "scripts/motion.c", "scripts/measure.command",
+           "docs/TRACKPAD.md", ".gitignore", ".github/workflows/check.yml", "README.md", "docs/UPSTREAM-LICENSE",
            "docs/INSTALL.md", "docs/COMPONENTS.md", "scripts/panel.c",
            "scripts/build.py", "scripts/check.py", "profiles/install.plist", "profiles/daily.plist"}
 
@@ -34,7 +37,7 @@ def check_profiles():
         check_identity(p)
         args = p["NVRAM"]["Add"][APPLE]["boot-args"].split()
         active = [k["BundlePath"] for k in p["Kernel"]["Add"] if k["Enabled"]]
-        daily = mode in ("daily", "polling")
+        daily = mode in DESKTOP_MODES
         require("xhcinudge=1" in args and "XhciNudge.kext" in active, "缺少 USB 修复")
         require(("RembrandtGPU.kext" in active) == daily, "显卡加载阶段错误")
         require(("VoodooHDA_BL.kext" in active) == daily, "声音加载阶段错误")
@@ -52,7 +55,21 @@ def check_profiles():
             require((k["TableSignature"], k["TableLength"], k["OemTableId"], k["Count"]) ==
                     (b"DSDT", 68213, b"CB-01   ", 6), "触摸板限定条件变化")
             require(k["Replace"] == k["Find"].replace(b"TPOS\x0a\x60", b"TPOS\x0a\x00"), "补丁内容错误")
-    print("OK · install / prepare / daily / polling")
+        timers = [x for x in p["Kernel"]["Patch"] if x["Identifier"] == poll8.BUNDLE]
+        require(timers == ([poll8.patch()] if mode == "poll8" else []), "轮询补丁存在于错误配置")
+        if daily:
+            for target in DESKTOP_MODES:
+                source, result = convert(p, target)
+                require(source == mode and result == template(target), "模式切换结果不一致")
+    short = template("poll8")
+    k = short["Kernel"]["Patch"].pop()
+    require(short == template("polling"), "低延迟配置存在额外差异")
+    require(k["Count"] == 1 and k["Enabled"] and k["Arch"] == "x86_64" and
+            (k["MinKernel"], k["MaxKernel"]) == ("25.0.0", "25.99.99"), "补丁范围错误")
+    require(len(k["Find"]) == len(k["Replace"]) == 23 and
+            [(i, a, b) for i, (a, b) in enumerate(zip(k["Find"], k["Replace"]))
+             if a != b] == [(8, 50, 8)], "只允许将空闲定时值从 50 调至 8")
+    print("OK · " + " / ".join(MODES) + " · 9 mode transitions")
 
 
 def check_index():
@@ -66,6 +83,7 @@ def check_index():
         text = blob.decode("utf-8")
         require(not re.search(r"/(?:Users)/[^/\s]+/|/(?:Volumes)/|-----B[E]GIN .*PRIVATE KEY-----|(?:ghp_|github_pat_)[A-Za-z0-9_]{20,}", text), "发现本机路径或令牌")
         require(not re.search(r"(?i)\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\b", text), "发现网络地址")
+        require(not re.search(r"\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b", text), "发现局域网地址")
         if name.endswith(".plist"):
             check_identity(plistlib.loads(blob))
     print("OK ·", len(paths), "个公开文件，序列号、MLB、UUID 和 ROM 为空或全零")

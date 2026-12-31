@@ -12,6 +12,8 @@ import tempfile
 import uuid
 import zipfile
 
+import poll8
+
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / "local"
 BASE = "5634eb9c604d8e419491645a620312d62dc6d2df917b1ff4b2912271d2a900a9"
@@ -19,7 +21,8 @@ GPU = "d66cbd916cafcf4c2adaae37dedc1aab6a1d688d6ceb44ed1a4579a56e62848a"
 APPLE = "7C436110-AB2A-4BBB-A880-FE41995C9F82"
 OC = "4D1FDA02-38C7-4A6A-9CC6-4BCCA8B30102"
 BLANK = dict(MLB="", SystemSerialNumber="", ROM=bytes(6), SystemUUID=str(uuid.UUID(int=0)))
-MODES = ("install", "prepare", "daily", "polling")
+DESKTOP_MODES = ("daily", "polling", "poll8")
+MODES = ("install", "prepare") + DESKTOP_MODES
 CONFIG = "EFI/OC/config.plist"
 POLL = "-vi2c-force-polling"
 
@@ -38,10 +41,14 @@ def template(mode):
     nv = data["NVRAM"]["Add"][APPLE]
     if mode == "prepare":
         nv["csr-active-config"] = bytes.fromhex("6f020000")
-    if mode == "polling":
+    if mode in ("polling", "poll8"):
         args = nv["boot-args"].split()
         args.insert(args.index("-no_compat_check"), POLL)
         nv["boot-args"] = " ".join(args)
+    if mode == "poll8":
+        require(not any(k["Identifier"] == poll8.BUNDLE for k in data["Kernel"]["Patch"]),
+                "模板已含触摸板补丁，请先复核")
+        data["Kernel"]["Patch"].append(poll8.patch())
     return data
 
 
@@ -67,7 +74,7 @@ def init_identity():
     validate_identity(record)
     with path.open("xb") as fp:
         plistlib.dump(record, fp)
-    print("已保存 local/identity.plist，四种配置共用。请勿分享 local 目录。")
+    print("已保存 local/identity.plist，全部配置共用。请勿分享 local 目录。")
 
 
 def checked_archive(path, expected):
@@ -113,9 +120,11 @@ def build(mode, base, gpu, identity, output):
         data["PlatformInfo"]["Generic"].update(identity)
     files = {}
     collect(files, base, BASE, "EFI/", "EFI/")
-    if mode in ("daily", "polling"):
+    if mode in DESKTOP_MODES:
         collect(files, gpu, GPU, "Radeonized-2.0.1/RembrandtGPU.kext/",
                 "EFI/OC/Kexts/RembrandtGPU.kext/")
+    if mode == "poll8":
+        poll8.verify_driver(files)
     files[CONFIG] = plistlib.dumps(data, sort_keys=False)
     validate_files(data, files)
     output.parent.mkdir(mode=0o700, parents=True, exist_ok=True)

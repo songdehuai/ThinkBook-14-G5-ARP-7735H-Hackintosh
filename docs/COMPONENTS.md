@@ -15,7 +15,7 @@ d66cbd916cafcf4c2adaae37dedc1aab6a1d688d6ceb44ed1a4579a56e62848a  Radeonized-2.0
 44d224518a3e659f6b44bca9500d18781cd285913a6d9ed7c6d24fdb921f6c81  Radeonize-2.0.1-offline.dmg
 ```
 
-构建脚本只读取本地 ZIP。它忽略上游 config.plist 及并列备份，使用本仓库模板。日常版与轮询版只从显卡 ZIP 中取 RembrandtGPU.kext。版本或摘要不符时会停止，不要直接删除校验。机器的固件、CPU、显示器分辨率不同，即使摘要相同也不能保证启动。
+构建脚本只读取本地 ZIP。它忽略上游 config.plist 及并列备份，使用本仓库模板。日常版与两种轮询版只从显卡 ZIP 中取 RembrandtGPU.kext。版本或摘要不符时会停止，不要直接删除校验。机器的固件、CPU、显示器分辨率不同，即使摘要相同也不能保证启动。
 
 ## 驱动清单
 
@@ -33,6 +33,17 @@ d66cbd916cafcf4c2adaae37dedc1aab6a1d688d6ceb44ed1a4579a56e62848a  Radeonized-2.0
 | VoodooHDA_BL | 3.7.1，来自基础包。定制构建来源及再分发许可仍待核实 |
 
 完整加载列表与顺序以各配置的 `Kernel → Add → Enabled` 为准。基础包中的 PhxBringup、MechrevoFan 等保留在本地构建目录，但没有启用。不要对成品目录直接执行全量启用。
+
+## poll8 额外检查
+
+低延迟版在构建时还会核对 VoodooI2CHID 的两个文件，并要求目标指令只出现一次。以下是第三方驱动文件的 SHA-256，不含设备标识。
+
+```text
+41265cdd66c939f776e825491b436eee4a4766e36ce766ea7e37776dc04d8f9a  VoodooI2CHID.kext/Contents/MacOS/VoodooI2CHID
+fc0299fce00c4d0e054ba3501f28a773c4cf3dc4d4684ae10fe4584b010b8f25  VoodooI2CHID.kext/Contents/Info.plist
+```
+
+校验逻辑见 [poll8.py](../scripts/poll8.py)。更换驱动前请先切回普通轮询。不要把此补丁直接套到其他版本上。
 
 ## 许可和来源
 
